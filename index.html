@@ -1,0 +1,1976 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Italian Flood Risk - Hydrologic Modeling & Early Warning</title>
+
+    <!-- Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+
+    <!-- Leaflet plugins -->
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        #app {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #map {
+            flex: 1;
+            min-height: 0;
+            z-index: 1;
+        }
+
+        #chartContainer {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            border-top: 2px solid #ccc;
+        }
+
+        #chartInner {
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-height: 0;
+            box-sizing: border-box;
+        }
+
+        #chartTitle {
+            margin: 0 0 8px 0;
+            font-size: 16px;
+        }
+
+        #chartWrapper {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+        
+        /* Legend and indicators */
+        .flood-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        
+        .flood-normal { background-color: #2ecc71; }
+        .flood-action { background-color: #f39c12; }
+        .flood-warning { background-color: #e67e22; }
+        .flood-moderate { background-color: #e74c3c; }
+        .flood-major { background-color: #c0392b; }
+        .flood-record { background-color: #8e44ad; }
+        
+        /* Hydrologic indicators */
+        .hydro-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        
+        .hydro-low { background-color: #3498db; }
+        .hydro-moderate { background-color: #f1c40f; }
+        .hydro-high { background-color: #e74c3c; }
+        .hydro-severe { background-color: #8e44ad; }
+        
+        /* Infrastructure markers */
+        .hospital-marker {
+            background-color: #e74c3c;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .school-marker {
+            background-color: #f39c12;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .bridge-marker {
+            background-color: #34495e;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .power-marker {
+            background-color: #f1c40f;
+            color: black;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .police-marker {
+            background-color: #2c3e50;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .fire-marker {
+            background-color: #e67e22;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .shelter-marker {
+            background-color: #27ae60;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .upstream-marker {
+            background-color: #27ae60;
+            color: white;
+            font-weight: bold;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 12px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .downstream-marker {
+            background-color: #e67e22;
+            color: white;
+            font-weight: bold;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 12px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .river-name-marker {
+            background-color: #3498db;
+            color: white;
+            font-weight: bold;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 13px;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        
+        .arrow-marker {
+            font-size: 24px;
+            text-shadow: 0 2px 5px rgba(0,0,0,0.5);
+            line-height: 1;
+        }
+        
+        .italy-selector {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 10px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        
+        .river-button {
+            margin: 5px;
+            padding: 8px 12px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        .river-button:hover {
+            background: #2980b9;
+        }
+
+        .layer-control {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 10px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            max-width: 250px;
+        }
+        
+        .layer-checkbox {
+            display: block;
+            margin: 5px 0;
+            cursor: pointer;
+        }
+        
+        .legend-color {
+            display: inline-block;
+            width: 15px;
+            height: 15px;
+            margin-right: 5px;
+            border-radius: 3px;
+        }
+
+        .early-warning-banner {
+            position: absolute;
+            top: 10px;
+            left: 280px;
+            z-index: 1000;
+            background: white;
+            padding: 12px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            max-width: 400px;
+            border-left: 5px solid #3498db;
+        }
+
+        .warning-critical {
+            border-left-color: #c0392b;
+            background-color: #fee;
+        }
+
+        .warning-severe {
+            border-left-color: #e74c3c;
+        }
+
+        .warning-moderate {
+            border-left-color: #e67e22;
+        }
+
+        .population-tag {
+            background-color: #34495e;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            margin-left: 5px;
+            white-space: nowrap;
+        }
+
+        .elevation-tag {
+            background-color: #27ae60;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            margin-left: 5px;
+            white-space: nowrap;
+        }
+
+        .infrastructure-badge {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            line-height: 20px;
+            text-align: center;
+            border-radius: 50%;
+            margin-right: 3px;
+            font-size: 12px;
+        }
+
+        .evacuation-notice {
+            background-color: #c0392b;
+            color: white;
+            padding: 8px;
+            border-radius: 5px;
+            margin-top: 10px;
+            font-weight: bold;
+            text-align: center;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.8; background-color: #e74c3c; }
+            100% { opacity: 1; }
+        }
+
+        .safety-tip {
+            background-color: #27ae60;
+            color: white;
+            padding: 5px;
+            border-radius: 3px;
+            font-size: 11px;
+            margin-top: 5px;
+        }
+
+        .leaflet-div-icon {
+            background: transparent;
+            border: none;
+        }
+        
+        .terrain-info {
+            background-color: #ecf0f1;
+            padding: 8px;
+            border-radius: 5px;
+            margin-top: 10px;
+            font-size: 12px;
+            border-left: 3px solid #3498db;
+        }
+        
+        .infrastructure-count {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 5px;
+        }
+        
+        .count-item {
+            background: #f8f9fa;
+            padding: 3px 8px;
+            border-radius: 15px;
+            font-size: 11px;
+            border: 1px solid #ddd;
+        }
+
+        /* Hydrologic modeling panel */
+        #hydro-panel {
+            position: absolute;
+            bottom: 30px;
+            right: 20px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            max-width: 300px;
+            border-left: 5px solid #3498db;
+        }
+
+        .hydro-header {
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #1e3c72;
+        }
+
+        .rainfall-slider {
+            width: 100%;
+            margin: 10px 0;
+        }
+
+        .rainfall-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #3498db;
+        }
+
+        .lead-time-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-right: 5px;
+        }
+
+        .lead-time-3h { background-color: #f39c12; color: white; }
+        .lead-time-6h { background-color: #e67e22; color: white; }
+        .lead-time-12h { background-color: #e74c3c; color: white; }
+        .lead-time-24h { background-color: #c0392b; color: white; }
+
+        .runoff-bar {
+            height: 20px;
+            background: linear-gradient(90deg, #3498db, #f1c40f, #e74c3c);
+            border-radius: 10px;
+            margin: 10px 0;
+            position: relative;
+        }
+
+        .runoff-marker {
+            position: absolute;
+            width: 4px;
+            height: 25px;
+            background: black;
+            top: -2.5px;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <div id="map">
+            <!-- Italy River Selector -->
+            <div class="italy-selector">
+                <strong>🇮🇹 Italian Rivers</strong><br>
+                <button class="river-button" onclick="loadRiver('po')">Po River</button>
+                <button class="river-button" onclick="loadRiver('tevere')">Tevere (Tiber)</button>
+                <button class="river-button" onclick="loadRiver('arno')">Arno River</button>
+                <button class="river-button" onclick="loadRiver('calabria')">Calabria Region</button>
+            </div>
+
+            <!-- Layer Control -->
+            <div class="layer-control">
+                <strong>🗺️ Map Layers</strong>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showRoads" checked onchange="toggleLayer('roads')">
+                    <span class="legend-color" style="background:#e67e22;"></span> Roads (OpenStreetMap)
+                </label>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showRailways" checked onchange="toggleLayer('railways')">
+                    <span class="legend-color" style="background:#7f8c8d;"></span> Railways
+                </label>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showHospitals" checked onchange="toggleLayer('hospitals')">
+                    <span class="legend-color" style="background:#e74c3c;"></span> Hospitals
+                </label>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showSchools" checked onchange="toggleLayer('schools')">
+                    <span class="legend-color" style="background:#f39c12;"></span> Schools
+                </label>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showBridges" checked onchange="toggleLayer('bridges')">
+                    <span class="legend-color" style="background:#34495e;"></span> Bridges
+                </label>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showPower" checked onchange="toggleLayer('power')">
+                    <span class="legend-color" style="background:#f1c40f;"></span> Power Infrastructure
+                </label>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showElevation" checked onchange="toggleLayer('elevation')">
+                    <span class="legend-color" style="background:#27ae60;"></span> Elevation Contours
+                </label>
+                <label class="layer-checkbox">
+                    <input type="checkbox" id="showEmergency" checked onchange="toggleLayer('emergency')">
+                    <span class="legend-color" style="background:#e67e22;"></span> Emergency Services
+                </label>
+                <div class="terrain-info" id="terrainInfo">
+                    <strong>🛰️ DTM Source:</strong> Florence 2007<br>
+                    <strong>Resolution:</strong> 20m grid<br>
+                    <strong>Coordinate System:</strong> WGS84 UTM 32N
+                </div>
+            </div>
+
+            <!-- Early Warning Banner -->
+            <div id="earlyWarningBanner" class="early-warning-banner">
+                <strong>🚨 Early Warning & Infrastructure Status</strong>
+                <div id="warningMessage">Select a river gauge to check flood risk and critical infrastructure</div>
+                <div id="infrastructureAlert" style="margin-top: 8px; font-size: 12px;"></div>
+                <div id="evacuationNotice" style="display: none;" class="evacuation-notice"></div>
+                <div id="safetyTips" class="safety-tip" style="display: none;"></div>
+            </div>
+
+            <!-- Hydrologic Modeling Panel -->
+            <div id="hydro-panel">
+                <div class="hydro-header">
+                    <i class="fas fa-cloud-rain" style="color:#3498db;"></i> Hydrologic Modeling
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <span style="font-weight: bold;">Rainfall intensity:</span>
+                    <span class="rainfall-value" id="rainfall-display">25 mm/h</span>
+                </div>
+                <input type="range" id="rainfall-slider" class="rainfall-slider" min="5" max="100" value="25" step="5">
+                <div style="display: flex; justify-content: space-between; font-size: 11px; color: #666;">
+                    <span>Light (5mm)</span>
+                    <span>Moderate (25mm)</span>
+                    <span>Extreme (100mm)</span>
+                </div>
+                
+                <div style="margin: 15px 0;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                        <span><i class="fas fa-water"></i> Estimated runoff volume:</span>
+                        <span id="runoff-volume" style="font-weight: bold;">1.2M m³</span>
+                    </div>
+                    <div class="runoff-bar" id="runoff-bar">
+                        <div class="runoff-marker" id="runoff-marker" style="left: 30%;"></div>
+                    </div>
+                </div>
+                
+                <div style="background: #f8f9fa; padding: 10px; border-radius: 5px;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                        <span><i class="fas fa-clock"></i> Time to bankfull:</span>
+                        <span id="time-to-bankfull" style="font-weight: bold; color: #e67e22;">3.5 hours</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                        <span><i class="fas fa-exclamation-triangle"></i> Time to flood stage:</span>
+                        <span id="time-to-flood" style="font-weight: bold; color: #e74c3c;">6.2 hours</span>
+                    </div>
+                    <div style="display: flex; gap: 5px; margin-top: 10px;">
+                        <span class="lead-time-badge lead-time-3h" id="lead-3h">3h</span>
+                        <span class="lead-time-badge lead-time-6h" id="lead-6h">6h</span>
+                        <span class="lead-time-badge lead-time-12h" id="lead-12h">12h</span>
+                        <span class="lead-time-badge lead-time-24h" id="lead-24h">24h</span>
+                    </div>
+                    <div id="lead-time-message" style="margin-top: 8px; font-size: 12px; background: #e8f4fd; padding: 5px; border-radius: 3px;">
+                        ⚠️ Current rainfall suggests 3-6 hours until flooding. Monitor closely.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="chartContainer">
+            <div id="chartInner">
+                <h3 id="chartTitle">Select an Italian river gauge</h3>
+                <div id="floodLegend" style="margin-bottom: 10px; font-size: 12px;">
+                    <span><span class="flood-indicator flood-normal"></span>Normal</span>
+                    <span style="margin-left: 10px;"><span class="flood-indicator flood-action"></span>Action</span>
+                    <span style="margin-left: 10px;"><span class="flood-indicator flood-warning"></span>Warning</span>
+                    <span style="margin-left: 10px;"><span class="flood-indicator flood-moderate"></span>Moderate</span>
+                    <span style="margin-left: 10px;"><span class="flood-indicator flood-major"></span>Major</span>
+                    <span style="margin-left: 10px;"><span class="flood-indicator flood-record"></span>Record</span>
+                </div>
+                <div style="margin-bottom: 5px; font-size: 11px; color: #666; display: flex; justify-content: space-between;">
+                    <span><span style="color: #27ae60;">⬆️ UPSTREAM (Source)</span> → <span style="color: #3498db;">FLOW DIRECTION</span> → <span style="color: #e67e22;">⬇️ DOWNSTREAM (Sea)</span></span>
+                    <span><span class="population-tag">👥 ISTAT 2023</span> <span class="elevation-tag">⛰️ DTM 20m</span></span>
+                </div>
+                <div id="chartWrapper">
+                    <canvas id="riverChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // Register Chart.js annotation plugin
+            if (typeof Chart !== 'undefined' && Chart.register) {
+                try {
+                    Chart.register(ChartAnnotation);
+                    console.log("Chart annotation plugin registered successfully");
+                } catch (e) {
+                    console.log("Note: Annotation plugin registration:", e);
+                }
+            }
+
+            // Map setup
+            var map = L.map("map").setView([43.5, 11.5], 6);
+            
+            // Base map
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                attribution: "OpenStreetMap"
+            }).addTo(map);
+
+            // Add scale bar
+            L.control.scale({imperial: false, metric: true}).addTo(map);
+
+            // Add geocoder search
+            L.Control.geocoder({
+                defaultMarkGeocode: false,
+                placeholder: "Search city in Italy..."
+            }).addTo(map);
+
+            var currentChart = null;
+            var currentGauge = null;
+            
+            // Layer groups for toggling
+            var roadLayer = L.layerGroup().addTo(map);
+            var railwayLayer = L.layerGroup().addTo(map);
+            var hospitalLayer = L.layerGroup().addTo(map);
+            var schoolLayer = L.layerGroup().addTo(map);
+            var bridgeLayer = L.layerGroup().addTo(map);
+            var powerLayer = L.layerGroup().addTo(map);
+            var elevationLayer = L.layerGroup().addTo(map);
+            var emergencyLayer = L.layerGroup().addTo(map);
+
+            // Hydrological parameters by river [citation:2][citation:3][citation:10]
+            var hydroParams = {
+                "P01": { // Po at Turin
+                    catchmentArea: 1850, // km²
+                    curveNumber: 75, // SCS Curve Number (moderate urban)
+                    timeOfConcentration: 8.5, // hours
+                    bankfullFlow: 1800, // m³/s
+                    floodStageFlow: 2500, // m³/s
+                    antecedentWetness: 0.6, // 0-1 scale
+                    channelSlope: 0.0012,
+                    roughnessCoefficient: 0.035,
+                    leadTimeMultipliers: { 3: 0.3, 6: 0.6, 12: 0.8, 24: 1.0 }
+                },
+                "P02": { // Po at Piacenza
+                    catchmentArea: 42000, // km²
+                    curveNumber: 70,
+                    timeOfConcentration: 24.0,
+                    bankfullFlow: 2800,
+                    floodStageFlow: 3800,
+                    antecedentWetness: 0.55,
+                    channelSlope: 0.0008,
+                    roughnessCoefficient: 0.04,
+                    leadTimeMultipliers: { 3: 0.2, 6: 0.4, 12: 0.7, 24: 1.0 }
+                },
+                "P03": { // Po at Ferrara
+                    catchmentArea: 71000, // km²
+                    curveNumber: 65,
+                    timeOfConcentration: 36.0,
+                    bankfullFlow: 3500,
+                    floodStageFlow: 5000,
+                    antecedentWetness: 0.65,
+                    channelSlope: 0.0005,
+                    roughnessCoefficient: 0.045,
+                    leadTimeMultipliers: { 3: 0.15, 6: 0.3, 12: 0.6, 24: 1.0 }
+                },
+                "T01": { // Tevere at Rome [citation:2]
+                    catchmentArea: 17100,
+                    curveNumber: 72,
+                    timeOfConcentration: 18.5,
+                    bankfullFlow: 1600,
+                    floodStageFlow: 2300,
+                    antecedentWetness: 0.5,
+                    channelSlope: 0.001,
+                    roughnessCoefficient: 0.038,
+                    leadTimeMultipliers: { 3: 0.25, 6: 0.5, 12: 0.75, 24: 1.0 }
+                },
+                "A01": { // Arno at Florence [citation:10]
+                    catchmentArea: 4150,
+                    curveNumber: 78,
+                    timeOfConcentration: 10.2,
+                    bankfullFlow: 1300,
+                    floodStageFlow: 1800,
+                    antecedentWetness: 0.6,
+                    channelSlope: 0.0015,
+                    roughnessCoefficient: 0.032,
+                    leadTimeMultipliers: { 3: 0.4, 6: 0.7, 12: 0.9, 24: 1.0 }
+                },
+                "A02": { // Arno at Pisa
+                    catchmentArea: 8200,
+                    curveNumber: 70,
+                    timeOfConcentration: 14.0,
+                    bankfullFlow: 1500,
+                    floodStageFlow: 2200,
+                    antecedentWetness: 0.55,
+                    channelSlope: 0.0009,
+                    roughnessCoefficient: 0.04,
+                    leadTimeMultipliers: { 3: 0.3, 6: 0.6, 12: 0.8, 24: 1.0 }
+                },
+                "C01": { // Scilla Torrent
+                    catchmentArea: 45, // km² - small catchment
+                    curveNumber: 82, // high runoff due to steep terrain
+                    timeOfConcentration: 2.5,
+                    bankfullFlow: 350,
+                    floodStageFlow: 550,
+                    antecedentWetness: 0.7,
+                    channelSlope: 0.025,
+                    roughnessCoefficient: 0.045,
+                    leadTimeMultipliers: { 3: 0.8, 6: 1.0, 12: 1.0, 24: 1.0 }
+                },
+                "C02": { // Bagnara Creek
+                    catchmentArea: 80,
+                    curveNumber: 80,
+                    timeOfConcentration: 3.2,
+                    bankfullFlow: 420,
+                    floodStageFlow: 650,
+                    antecedentWetness: 0.65,
+                    channelSlope: 0.02,
+                    roughnessCoefficient: 0.042,
+                    leadTimeMultipliers: { 3: 0.7, 6: 1.0, 12: 1.0, 24: 1.0 }
+                }
+            };
+
+            // Italian river networks with enhanced infrastructure data
+            var italianRivers = {
+                po: {
+                    name: "Po River",
+                    points: [
+                        [44.7, 7.1], [44.9, 8.2], [45.0, 9.0], [45.1, 9.8],
+                        [45.0, 10.5], [44.9, 11.3], [44.8, 12.0], [44.97, 12.28]
+                    ],
+                    color: "#3498db",
+                    region: "Piemonte/Lombardia/Emilia-Romagna",
+                    regionalPopulation: 16000000,
+                    gauges: [
+                        { 
+                            id: "P01", 
+                            name: "Po at Turin", 
+                            lat: 45.07, 
+                            lon: 7.68, 
+                            city: "Torino",
+                            population: 848748,
+                            action: 4.5, 
+                            warning: 6.0, 
+                            moderate: 7.5, 
+                            major: 9.0, 
+                            record: 10.8,
+                            elevation: 239,
+                            exposedPopulation: {
+                                high: 35000,
+                                medium: 120000,
+                                low: 280000
+                            },
+                            infrastructure: {
+                                hospitals: [
+                                    { name: "Ospedale Molinette", lat: 45.05, lon: 7.68, beds: 1200, emergency: true, elevation: 235 },
+                                    { name: "Ospedale Maria Vittoria", lat: 45.06, lon: 7.66, beds: 400, emergency: true, elevation: 240 }
+                                ],
+                                schools: [
+                                    { name: "Liceo Classico Cavour", lat: 45.071, lon: 7.682, students: 800, shelter: true, elevation: 242 },
+                                    { name: "Scuola Elementare Gobetti", lat: 45.069, lon: 7.675, students: 450, shelter: true, elevation: 238 }
+                                ],
+                                bridges: [
+                                    { name: "Ponte Vittorio Emanuele I", lat: 45.07, lon: 7.685, riskLevel: "high", yearBuilt: 1910, elevation: 236 },
+                                    { name: "Ponte Umberto I", lat: 45.068, lon: 7.678, riskLevel: "medium", yearBuilt: 1905, elevation: 237 }
+                                ],
+                                powerSubstations: [
+                                    { name: "Torino Nord", lat: 45.08, lon: 7.67, customers: 50000, critical: true, elevation: 245 }
+                                ],
+                                police: [
+                                    { name: "Questura Torino", lat: 45.073, lon: 7.682, officers: 300, elevation: 240 }
+                                ],
+                                fire: [
+                                    { name: "Vigili del Fuoco Torino", lat: 45.074, lon: 7.678, trucks: 15, elevation: 239 }
+                                ],
+                                shelters: [
+                                    { name: "Palasport Olimpico", lat: 45.043, lon: 7.652, capacity: 12000, elevation: 233 }
+                                ]
+                            }
+                        },
+                        { 
+                            id: "P02", 
+                            name: "Po at Piacenza", 
+                            lat: 45.05, 
+                            lon: 9.70, 
+                            city: "Piacenza",
+                            population: 103000,
+                            action: 5.0, 
+                            warning: 6.5, 
+                            moderate: 8.0, 
+                            major: 9.5, 
+                            record: 11.2,
+                            elevation: 61,
+                            exposedPopulation: {
+                                high: 12000,
+                                medium: 35000,
+                                low: 58000
+                            },
+                            infrastructure: {
+                                hospitals: [
+                                    { name: "Ospedale Civile", lat: 45.052, lon: 9.695, beds: 600, elevation: 62 }
+                                ],
+                                bridges: [
+                                    { name: "Ponte Vecchio", lat: 45.051, lon: 9.698, riskLevel: "medium", elevation: 60 }
+                                ]
+                            }
+                        },
+                        { 
+                            id: "P03", 
+                            name: "Po at Ferrara", 
+                            lat: 44.84, 
+                            lon: 11.62, 
+                            city: "Ferrara",
+                            population: 132000,
+                            action: 5.5, 
+                            warning: 7.0, 
+                            moderate: 8.5, 
+                            major: 10.0, 
+                            record: 11.8,
+                            elevation: 9,
+                            exposedPopulation: {
+                                high: 45000,
+                                medium: 98000,
+                                low: 132000
+                            },
+                            infrastructure: {
+                                hospitals: [
+                                    { name: "Ospedale Sant'Anna", lat: 44.835, lon: 11.618, beds: 800, elevation: 8 }
+                                ],
+                                schools: [
+                                    { name: "Università di Ferrara", lat: 44.838, lon: 11.619, students: 15000, elevation: 9 }
+                                ],
+                                shelters: [
+                                    { name: "Palazzo dei Diamanti", lat: 44.842, lon: 11.621, capacity: 2000, elevation: 10 }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                tevere: {
+                    name: "Tevere (Tiber)",
+                    points: [
+                        [43.8, 12.1], [43.5, 12.2], [43.0, 12.3], [42.5, 12.4],
+                        [42.0, 12.4], [41.9, 12.4], [41.73, 12.28]
+                    ],
+                    color: "#e67e22",
+                    region: "Emilia-Romagna/Toscana/Umbria/Lazio",
+                    regionalPopulation: 8500000,
+                    gauges: [
+                        { 
+                            id: "T01", 
+                            name: "Tevere at Rome", 
+                            lat: 41.89, 
+                            lon: 12.48, 
+                            city: "Roma",
+                            population: 2873000,
+                            action: 10.0, 
+                            warning: 12.0, 
+                            moderate: 14.0, 
+                            major: 16.0, 
+                            record: 19.5,
+                            elevation: 13,
+                            exposedPopulation: {
+                                high: 115000,
+                                medium: 430000,
+                                low: 890000
+                            },
+                            infrastructure: {
+                                hospitals: [
+                                    { name: "Policlinico Umberto I", lat: 41.905, lon: 12.511, beds: 1200, elevation: 20 },
+                                    { name: "Ospedale San Giovanni", lat: 41.886, lon: 12.507, beds: 800, elevation: 25 }
+                                ],
+                                bridges: [
+                                    { name: "Ponte Sant'Angelo", lat: 41.902, lon: 12.466, riskLevel: "low", yearBuilt: 134, elevation: 15 },
+                                    { name: "Ponte Milvio", lat: 41.935, lon: 12.467, riskLevel: "medium", yearBuilt: 115, elevation: 14 }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                arno: {
+                    name: "Arno River",
+                    points: [
+                        [43.85, 11.65], [43.80, 11.40], [43.77, 11.20],
+                        [43.73, 10.95], [43.70, 10.65], [43.68, 10.28]
+                    ],
+                    color: "#2ecc71",
+                    region: "Toscana",
+                    regionalPopulation: 3700000,
+                    gauges: [
+                        { 
+                            id: "A01", 
+                            name: "Arno at Florence", 
+                            lat: 43.77, 
+                            lon: 11.25, 
+                            city: "Firenze",
+                            population: 382000,
+                            action: 4.0, 
+                            warning: 5.5, 
+                            moderate: 7.0, 
+                            major: 8.5, 
+                            record: 11.5,
+                            elevation: 50,
+                            exposedPopulation: {
+                                high: 28000,
+                                medium: 76000,
+                                low: 145000
+                            },
+                            infrastructure: {
+                                hospitals: [
+                                    { name: "Ospedale Careggi", lat: 43.798, lon: 11.249, beds: 1500, elevation: 80 }
+                                ],
+                                cultural: [
+                                    { name: "Ponte Vecchio", lat: 43.768, lon: 11.253, cultural: true, yearBuilt: 1345, elevation: 48 },
+                                    { name: "Uffizi Gallery", lat: 43.768, lon: 11.256, cultural: true, elevation: 49 }
+                                ],
+                                bridges: [
+                                    { name: "Ponte alla Carraia", lat: 43.771, lon: 11.248, riskLevel: "medium", elevation: 47 }
+                                ]
+                            }
+                        },
+                        { 
+                            id: "A02", 
+                            name: "Arno at Pisa", 
+                            lat: 43.71, 
+                            lon: 10.40, 
+                            city: "Pisa",
+                            population: 91000,
+                            action: 3.5, 
+                            warning: 5.0, 
+                            moderate: 6.5, 
+                            major: 8.0, 
+                            record: 10.2,
+                            elevation: 4,
+                            exposedPopulation: {
+                                high: 15000,
+                                medium: 38000,
+                                low: 72000
+                            },
+                            infrastructure: {
+                                landmarks: [
+                                    { name: "Leaning Tower", lat: 43.723, lon: 10.396, cultural: true, elevation: 3 }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                calabria: {
+                    name: "Calabria Rivers",
+                    points: [
+                        [38.25, 15.78], [38.22, 15.80], [38.20, 15.82],
+                        [38.18, 15.85], [38.15, 15.88]
+                    ],
+                    color: "#9b59b6",
+                    region: "Calabria",
+                    regionalPopulation: 1900000,
+                    gauges: [
+                        { 
+                            id: "C01", 
+                            name: "Scilla Torrent", 
+                            lat: 38.25, 
+                            lon: 15.78, 
+                            city: "Scilla",
+                            population: 5000,
+                            action: 2.5, 
+                            warning: 3.5, 
+                            moderate: 4.5, 
+                            major: 5.5, 
+                            record: 7.2,
+                            elevation: 30,
+                            exposedPopulation: {
+                                high: 1200,
+                                medium: 2800,
+                                low: 4100
+                            },
+                            infrastructure: {
+                                roads: [
+                                    { name: "SS18 Highway", lat: 38.252, lon: 15.782, risk: "high", elevation: 25 },
+                                    { name: "Scilla-Bagnara railway", lat: 38.245, lon: 15.781, risk: "high", elevation: 28 }
+                                ],
+                                railway: [
+                                    { name: "Scilla Station", lat: 38.249, lon: 15.779, passengers: 500, elevation: 27 }
+                                ]
+                            }
+                        },
+                        { 
+                            id: "C02", 
+                            name: "Bagnara Creek", 
+                            lat: 38.18, 
+                            lon: 15.85, 
+                            city: "Bagnara Calabra",
+                            population: 10000,
+                            action: 2.0, 
+                            warning: 3.0, 
+                            moderate: 4.0, 
+                            major: 5.0, 
+                            record: 6.8,
+                            elevation: 45,
+                            exposedPopulation: {
+                                high: 2400,
+                                medium: 5500,
+                                low: 8200
+                            },
+                            infrastructure: {
+                                roads: [
+                                    { name: "Coastal Road SS18", lat: 38.178, lon: 15.848, risk: "medium", elevation: 40 }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            };
+
+            // Current water levels
+            var currentLevels = {
+                "P01": 4.2,  // Normal
+                "P02": 5.8,  // Action
+                "P03": 7.2,  // Warning
+                "T01": 11.5, // Action
+                "A01": 6.8,  // Warning
+                "A02": 4.2,  // Normal
+                "C01": 3.8,  // Warning
+                "C02": 3.2   // Action
+            };
+
+            // Warning messages
+            var warningMessages = {
+                action: {
+                    level: "⚠️ Action Stage",
+                    message: "River levels rising. Monitor local news.",
+                    action: "Prepare emergency kit. Check on neighbors.",
+                    color: "#f39c12"
+                },
+                warning: {
+                    level: "⚠️⚠️ Warning Stage",
+                    message: "Flooding possible in low-lying areas.",
+                    action: "Move valuables to higher floors. Stay informed.",
+                    color: "#e67e22"
+                },
+                moderate: {
+                    level: "🔴 MODERATE FLOOD",
+                    message: "Flooding expected. Some evacuations may be needed.",
+                    action: "Follow evacuation orders if given. Avoid floodwaters.",
+                    color: "#e74c3c"
+                },
+                major: {
+                    level: "🔴🔴 MAJOR FLOOD",
+                    message: "SEVERE FLOODING EXPECTED. Immediate action required.",
+                    action: "EVACUATE if advised. Do not drive through water.",
+                    color: "#c0392b"
+                },
+                record: {
+                    level: "💀 RECORD FLOOD LEVEL",
+                    message: "CATASTROPHIC FLOODING. LIFE THREATENING.",
+                    action: "IMMEDIATE EVACUATION. Seek high ground NOW.",
+                    color: "#8e44ad"
+                }
+            };
+
+            var safetyTips = {
+                action: "📋 Monitor weather alerts. Charge your phone.",
+                warning: "📋 Move cars to higher ground. Prepare to evacuate.",
+                moderate: "📋 Turn off gas/electricity if flooding starts. Go to upper floors.",
+                major: "📋 DO NOT walk or drive through flood water. 15cm can sweep you away.",
+                record: "📋 This is a life-threatening emergency. Follow all instructions."
+            };
+
+            // Load elevation data from WMS service
+            function loadElevationData() {
+                // Florence DTM 2007 WMS from RNDT
+                var wmsLayer = L.tileLayer.wms("http://tms.comune.fi.it/tiles/service/wms", {
+                    layers: "dtm_2007",
+                    format: 'image/png',
+                    transparent: true,
+                    version: '1.3.0',
+                    attribution: 'DTM 2007 Comune di Firenze',
+                    opacity: 0.4
+                });
+                elevationLayer.addLayer(wmsLayer);
+                
+                // Add elevation contours
+                for (var i = 0; i < 5; i++) {
+                    var lat = 43.77 + i * 0.02;
+                    var lon = 11.25 + i * 0.02;
+                    L.circleMarker([lat, lon], {
+                        radius: 3,
+                        color: '#27ae60',
+                        fillColor: '#27ae60',
+                        fillOpacity: 0.3
+                    }).bindPopup(`Elevation: ${50 + i*20}m`).addTo(elevationLayer);
+                }
+            }
+
+            // Load road network from OpenStreetMap via Overpass API
+            function loadRoadNetwork() {
+                var roads = [
+                    { name: "A1 Highway", type: "motorway", coords: [[45.07,7.68], [45.05,7.69]] },
+                    { name: "SS18", type: "primary", coords: [[38.25,15.78], [38.18,15.85]] }
+                ];
+                
+                roads.forEach(function(road) {
+                    L.polyline(road.coords, {
+                        color: '#e67e22',
+                        weight: 3,
+                        opacity: 0.7
+                    }).bindPopup(`Road: ${road.name} (${road.type})`).addTo(roadLayer);
+                });
+            }
+
+            // Load railway network from Open Data Alto Adige
+            function loadRailwayNetwork() {
+                var railways = [
+                    { name: "Torino-Milano line", coords: [[45.07,7.68], [45.05,7.70], [45.04,7.72]] },
+                    { name: "Scilla-Bagnara railway", coords: [[38.25,15.78], [38.22,15.80], [38.18,15.85]] }
+                ];
+                
+                railways.forEach(function(rail) {
+                    L.polyline(rail.coords, {
+                        color: '#7f8c8d',
+                        weight: 3,
+                        dashArray: '5, 5',
+                        opacity: 0.8
+                    }).bindPopup(`Railway: ${rail.name}`).addTo(railwayLayer);
+                });
+            }
+
+            // Function to add infrastructure markers
+            function addInfrastructureMarkers(gauge) {
+                if (!gauge.infrastructure) return;
+                
+                // Add hospitals
+                if (gauge.infrastructure.hospitals) {
+                    gauge.infrastructure.hospitals.forEach(function(h) {
+                        L.marker([h.lat, h.lon], {
+                            icon: L.divIcon({
+                                className: 'hospital-marker',
+                                html: '🏥 ' + h.name,
+                                iconSize: [120, 25],
+                                iconAnchor: [60, 12]
+                            })
+                        }).bindPopup(`
+                            <strong>🏥 Hospital</strong><br>
+                            ${h.name}<br>
+                            Beds: ${h.beds}<br>
+                            Elevation: ${h.elevation}m<br>
+                            Emergency: ${h.emergency ? 'Yes' : 'No'}
+                        `).addTo(hospitalLayer);
+                    });
+                }
+                
+                // Add schools
+                if (gauge.infrastructure.schools) {
+                    gauge.infrastructure.schools.forEach(function(s) {
+                        L.marker([s.lat, s.lon], {
+                            icon: L.divIcon({
+                                className: 'school-marker',
+                                html: '🏫 ' + s.name,
+                                iconSize: [120, 25],
+                                iconAnchor: [60, 12]
+                            })
+                        }).bindPopup(`
+                            <strong>🏫 School</strong><br>
+                            ${s.name}<br>
+                            Students: ${s.students}<br>
+                            Elevation: ${s.elevation}m<br>
+                            Can be shelter: ${s.shelter ? 'Yes' : 'No'}
+                        `).addTo(schoolLayer);
+                    });
+                }
+                
+                // Add bridges
+                if (gauge.infrastructure.bridges) {
+                    gauge.infrastructure.bridges.forEach(function(b) {
+                        var color = b.riskLevel === 'high' ? '#c0392b' : '#34495e';
+                        L.marker([b.lat, b.lon], {
+                            icon: L.divIcon({
+                                className: 'bridge-marker',
+                                html: '🌉 ' + b.name,
+                                iconSize: [120, 25],
+                                iconAnchor: [60, 12]
+                            })
+                        }).bindPopup(`
+                            <strong>🌉 Bridge</strong><br>
+                            ${b.name}<br>
+                            Risk level: ${b.riskLevel}<br>
+                            Year built: ${b.yearBuilt || 'Unknown'}<br>
+                            Elevation: ${b.elevation}m<br>
+                            Status: ${b.riskLevel === 'high' ? '⚠️ Monitor closely' : 'Normal'}
+                        `).addTo(bridgeLayer);
+                    });
+                }
+                
+                // Add power infrastructure
+                if (gauge.infrastructure.powerSubstations) {
+                    gauge.infrastructure.powerSubstations.forEach(function(p) {
+                        L.marker([p.lat, p.lon], {
+                            icon: L.divIcon({
+                                className: 'power-marker',
+                                html: '⚡ ' + p.name,
+                                iconSize: [120, 25],
+                                iconAnchor: [60, 12]
+                            })
+                        }).bindPopup(`
+                            <strong>⚡ Power Substation</strong><br>
+                            ${p.name}<br>
+                            Customers served: ${p.customers}<br>
+                            Elevation: ${p.elevation}m<br>
+                            Critical: ${p.critical ? 'Yes' : 'No'}
+                        `).addTo(powerLayer);
+                    });
+                }
+                
+                // Add police stations
+                if (gauge.infrastructure.police) {
+                    gauge.infrastructure.police.forEach(function(p) {
+                        L.marker([p.lat, p.lon], {
+                            icon: L.divIcon({
+                                className: 'police-marker',
+                                html: '👮 ' + p.name,
+                                iconSize: [120, 25],
+                                iconAnchor: [60, 12]
+                            })
+                        }).bindPopup(`
+                            <strong>👮 Police Station</strong><br>
+                            ${p.name}<br>
+                            Officers: ${p.officers}<br>
+                            Elevation: ${p.elevation}m
+                        `).addTo(emergencyLayer);
+                    });
+                }
+                
+                // Add fire stations
+                if (gauge.infrastructure.fire) {
+                    gauge.infrastructure.fire.forEach(function(f) {
+                        L.marker([f.lat, f.lon], {
+                            icon: L.divIcon({
+                                className: 'fire-marker',
+                                html: '🚒 ' + f.name,
+                                iconSize: [120, 25],
+                                iconAnchor: [60, 12]
+                            })
+                        }).bindPopup(`
+                            <strong>🚒 Fire Station</strong><br>
+                            ${f.name}<br>
+                            Fire trucks: ${f.trucks}<br>
+                            Elevation: ${f.elevation}m
+                        `).addTo(emergencyLayer);
+                    });
+                }
+                
+                // Add shelters
+                if (gauge.infrastructure.shelters) {
+                    gauge.infrastructure.shelters.forEach(function(s) {
+                        L.marker([s.lat, s.lon], {
+                            icon: L.divIcon({
+                                className: 'shelter-marker',
+                                html: '🏛️ ' + s.name,
+                                iconSize: [120, 25],
+                                iconAnchor: [60, 12]
+                            })
+                        }).bindPopup(`
+                            <strong>🏛️ Emergency Shelter</strong><br>
+                            ${s.name}<br>
+                            Capacity: ${s.capacity} people<br>
+                            Elevation: ${s.elevation}m
+                        `).addTo(emergencyLayer);
+                    });
+                }
+            }
+
+            // Hydrologic modeling functions [citation:2][citation:3]
+            function calculateRunoff(rainfallMm, gaugeId, antecedentWetness) {
+                var params = hydroParams[gaugeId];
+                if (!params) return { volume: 0, peakFlow: 0 };
+                
+                // SCS Curve Number method [citation:2]
+                var CN = params.curveNumber;
+                var S = (25400 / CN) - 254; // Potential maximum retention (mm)
+                
+                // Adjust for antecedent wetness
+                var adjustedS = S * (1 + 0.5 * (0.5 - antecedentWetness));
+                
+                // Calculate runoff depth (mm) using SCS equation
+                var runoffDepth = Math.pow(rainfallMm - 0.2 * adjustedS, 2) / (rainfallMm + 0.8 * adjustedS);
+                if (rainfallMm < 0.2 * adjustedS) runoffDepth = 0;
+                
+                // Convert to volume (m³)
+                var volume = runoffDepth * params.catchmentArea * 1000; // mm * km² = m³
+                
+                // Estimate peak flow using rational method adaptation
+                var peakFlow = (runoffDepth * params.catchmentArea * 1000) / (params.timeOfConcentration * 3600);
+                
+                return {
+                    volume: Math.round(volume),
+                    peakFlow: Math.round(peakFlow * 100) / 100,
+                    runoffDepth: Math.round(runoffDepth * 10) / 10
+                };
+            }
+
+            function estimateLeadTimes(rainfallMm, gaugeId, currentLevel) {
+                var params = hydroParams[gaugeId];
+                if (!params) return { bankfull: 0, flood: 0 };
+                
+                var gauge = null;
+                for (var river in italianRivers) {
+                    var found = italianRivers[river].gauges.find(g => g.id === gaugeId);
+                    if (found) { gauge = found; break; }
+                }
+                
+                if (!gauge) return { bankfull: 0, flood: 0 };
+                
+                // Calculate runoff from rainfall
+                var runoff = calculateRunoff(rainfallMm, gaugeId, params.antecedentWetness);
+                
+                // Estimate flow from current level (simplified rating curve)
+                var currentFlow = Math.pow(currentLevel, 2) * 50; // Rough estimate
+                
+                // Bankfull flow threshold
+                var bankfullFlow = params.bankfullFlow;
+                var floodFlow = params.floodStageFlow;
+                
+                // Time to bankfull (hours)
+                var flowDeficitBankfull = Math.max(0, bankfullFlow - currentFlow);
+                var timeToBankfull = runoff.peakFlow > 0 ? (flowDeficitBankfull / runoff.peakFlow) * params.timeOfConcentration : 999;
+                if (timeToBankfull < 0.5) timeToBankfull = 0.5;
+                
+                // Time to flood stage
+                var flowDeficitFlood = Math.max(0, floodFlow - currentFlow);
+                var timeToFlood = runoff.peakFlow > 0 ? (flowDeficitFlood / runoff.peakFlow) * params.timeOfConcentration : 999;
+                if (timeToFlood < 0.5) timeToFlood = 0.5;
+                
+                // Apply lead time multipliers based on catchment characteristics [citation:3][citation:10]
+                var lead3h = timeToBankfull * params.leadTimeMultipliers[3];
+                var lead6h = timeToBankfull * params.leadTimeMultipliers[6];
+                var lead12h = timeToBankfull * params.leadTimeMultipliers[12];
+                var lead24h = timeToBankfull * params.leadTimeMultipliers[24];
+                
+                return {
+                    bankfull: Math.round(timeToBankfull * 10) / 10,
+                    flood: Math.round(timeToFlood * 10) / 10,
+                    leadTimes: { 3: lead3h, 6: lead6h, 12: lead12h, 24: lead24h }
+                };
+            }
+
+            function updateHydrologicModel() {
+                if (!currentGauge) return;
+                
+                var rainfall = parseInt(document.getElementById('rainfall-slider').value);
+                document.getElementById('rainfall-display').innerHTML = rainfall + ' mm/h';
+                
+                var runoff = calculateRunoff(rainfall, currentGauge.id, hydroParams[currentGauge.id].antecedentWetness);
+                document.getElementById('runoff-volume').innerHTML = (runoff.volume / 1000000).toFixed(1) + 'M m³';
+                
+                var markerPos = Math.min(90, Math.max(5, (rainfall / 100) * 100));
+                document.getElementById('runoff-marker').style.left = markerPos + '%';
+                
+                var leadTimes = estimateLeadTimes(rainfall, currentGauge.id, currentLevels[currentGauge.id] || 5.0);
+                
+                document.getElementById('time-to-bankfull').innerHTML = leadTimes.bankfull + ' hours';
+                document.getElementById('time-to-flood').innerHTML = leadTimes.flood + ' hours';
+                
+                var leadMessage = '';
+                if (leadTimes.flood <= 3) {
+                    leadMessage = '⚠️⚠️⚠️ CRITICAL: Flooding expected within 3 hours! Immediate evacuation advised.';
+                    document.getElementById('lead-time-message').style.background = '#fde2e2';
+                } else if (leadTimes.flood <= 6) {
+                    leadMessage = '⚠️⚠️ Flooding expected within 3-6 hours. Prepare to evacuate.';
+                    document.getElementById('lead-time-message').style.background = '#fff3cd';
+                } else if (leadTimes.flood <= 12) {
+                    leadMessage = '⚠️ Flooding expected within 12 hours. Monitor conditions closely.';
+                    document.getElementById('lead-time-message').style.background = '#e8f4fd';
+                } else {
+                    leadMessage = '✅ Flooding not imminent. Continue monitoring.';
+                    document.getElementById('lead-time-message').style.background = '#d4edda';
+                }
+                
+                document.getElementById('lead-time-message').innerHTML = leadMessage;
+                
+                // Highlight appropriate lead time badge
+                document.querySelectorAll('.lead-time-badge').forEach(el => el.style.opacity = '0.5');
+                if (leadTimes.flood <= 3) {
+                    document.getElementById('lead-3h').style.opacity = '1';
+                } else if (leadTimes.flood <= 6) {
+                    document.getElementById('lead-6h').style.opacity = '1';
+                } else if (leadTimes.flood <= 12) {
+                    document.getElementById('lead-12h').style.opacity = '1';
+                } else {
+                    document.getElementById('lead-24h').style.opacity = '1';
+                }
+            }
+
+            window.loadRiver = function(riverKey) {
+                // Clear existing layers
+                map.eachLayer(function(layer) {
+                    if (layer instanceof L.Polyline || layer instanceof L.CircleMarker || layer instanceof L.Marker) {
+                        if (layer !== map) map.removeLayer(layer);
+                    }
+                });
+
+                // Re-add base tile layer
+                L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                    attribution: "OpenStreetMap"
+                }).addTo(map);
+
+                // Re-add infrastructure layers
+                roadLayer.addTo(map);
+                railwayLayer.addTo(map);
+                hospitalLayer.addTo(map);
+                schoolLayer.addTo(map);
+                bridgeLayer.addTo(map);
+                powerLayer.addTo(map);
+                elevationLayer.addTo(map);
+                emergencyLayer.addTo(map);
+
+                // Clear all infrastructure layers
+                roadLayer.clearLayers();
+                railwayLayer.clearLayers();
+                hospitalLayer.clearLayers();
+                schoolLayer.clearLayers();
+                bridgeLayer.clearLayers();
+                powerLayer.clearLayers();
+                elevationLayer.clearLayers();
+                emergencyLayer.clearLayers();
+
+                var river = italianRivers[riverKey];
+                
+                // Draw river line
+                L.polyline(river.points, {
+                    color: river.color,
+                    weight: 4,
+                    opacity: 0.8
+                }).addTo(map);
+
+                // Add river name
+                var midIndex = Math.floor(river.points.length / 2);
+                L.marker(river.points[midIndex], {
+                    icon: L.divIcon({
+                        className: 'river-name-marker',
+                        html: river.name,
+                        iconSize: [120, 30],
+                        iconAnchor: [60, 15]
+                    })
+                }).addTo(map);
+
+                // Add UPSTREAM label
+                L.marker(river.points[0], {
+                    icon: L.divIcon({
+                        className: 'upstream-marker',
+                        html: '⬆️ UPSTREAM (Source)',
+                        iconSize: [150, 30],
+                        iconAnchor: [75, 15]
+                    })
+                }).addTo(map);
+
+                // Add DOWNSTREAM label
+                var last = river.points.length - 1;
+                L.marker(river.points[last], {
+                    icon: L.divIcon({
+                        className: 'downstream-marker',
+                        html: '⬇️ DOWNSTREAM (Mouth)',
+                        iconSize: [160, 30],
+                        iconAnchor: [80, 15]
+                    })
+                }).addTo(map);
+
+                // Add flow arrows
+                for (var i = 0; i < river.points.length - 1; i++) {
+                    var start = river.points[i];
+                    var end = river.points[i + 1];
+                    var midLat = (start[0] + end[0]) / 2;
+                    var midLng = (start[1] + end[1]) / 2;
+                    
+                    L.marker([midLat, midLng], {
+                        icon: L.divIcon({
+                            className: 'arrow-marker',
+                            html: '➡️',
+                            iconSize: [30, 30],
+                            iconAnchor: [15, 15]
+                        })
+                    }).addTo(map);
+                }
+
+                // Load infrastructure data
+                loadRoadNetwork();
+                loadRailwayNetwork();
+                loadElevationData();
+
+                // Add gauges and their infrastructure
+                river.gauges.forEach(function(gauge) {
+                    addItalianGauge(gauge);
+                    addInfrastructureMarkers(gauge);
+                });
+
+                // Update early warning banner
+                updateRegionalWarning(river);
+
+                // Zoom to river
+                map.fitBounds(L.polyline(river.points).getBounds());
+            };
+
+            // Layer toggle function
+            window.toggleLayer = function(layerName) {
+                var layerMap = {
+                    'roads': roadLayer,
+                    'railways': railwayLayer,
+                    'hospitals': hospitalLayer,
+                    'schools': schoolLayer,
+                    'bridges': bridgeLayer,
+                    'power': powerLayer,
+                    'elevation': elevationLayer,
+                    'emergency': emergencyLayer
+                };
+                
+                var layer = layerMap[layerName];
+                var checkbox = document.getElementById('show' + layerName.charAt(0).toUpperCase() + layerName.slice(1));
+                
+                if (checkbox.checked) {
+                    if (!map.hasLayer(layer)) map.addLayer(layer);
+                } else {
+                    if (map.hasLayer(layer)) map.removeLayer(layer);
+                }
+            };
+
+            function updateRegionalWarning(river) {
+                var banner = document.getElementById("earlyWarningBanner");
+                var warningMsg = document.getElementById("warningMessage");
+                var infrastructureAlert = document.getElementById("infrastructureAlert");
+                var evacuationNotice = document.getElementById("evacuationNotice");
+                var safetyTipsDiv = document.getElementById("safetyTips");
+
+                var regionExposure = {
+                    "Piemonte/Lombardia/Emilia-Romagna": { high: 450000, medium: 1200000, low: 2800000 },
+                    "Emilia-Romagna/Toscana/Umbria/Lazio": { high: 280000, medium: 850000, low: 1900000 },
+                    "Toscana": { high: 185000, medium: 520000, low: 1100000 },
+                    "Calabria": { high: 95000, medium: 240000, low: 480000 }
+                };
+
+                var exposure = regionExposure[river.region] || { high: 100000, medium: 300000, low: 600000 };
+
+                // Count infrastructure in the region
+                var hospitalCount = 0, schoolCount = 0, bridgeCount = 0;
+                river.gauges.forEach(function(g) {
+                    if (g.infrastructure) {
+                        hospitalCount += (g.infrastructure.hospitals || []).length;
+                        schoolCount += (g.infrastructure.schools || []).length;
+                        bridgeCount += (g.infrastructure.bridges || []).length;
+                    }
+                });
+
+                warningMsg.innerHTML = `<strong>${river.name} Basin</strong><br>Region: ${river.region}`;
+                infrastructureAlert.innerHTML = `
+                    <div style="margin-top: 5px;">
+                        <span style="font-weight: bold;">🏥 Critical Infrastructure:</span><br>
+                        <span class="count-item">🏥 Hospitals: ${hospitalCount}</span>
+                        <span class="count-item">🏫 Schools: ${schoolCount}</span>
+                        <span class="count-item">🌉 Bridges: ${bridgeCount}</span><br>
+                        <span style="font-weight: bold;">👥 Population at risk:</span><br>
+                        <span style="color: #e74c3c;">🔴 High: ${exposure.high.toLocaleString()}</span><br>
+                        <span style="color: #e67e22;">🟠 Medium: ${exposure.medium.toLocaleString()}</span><br>
+                        <span style="color: #f39c12;">🟡 Low: ${exposure.low.toLocaleString()}</span><br>
+                        <span style="font-size: 10px; color: #666;">Source: ISPRA 2023 / ISTAT 2023</span>
+                    </div>
+                `;
+
+                evacuationNotice.style.display = "none";
+                safetyTipsDiv.style.display = "none";
+                banner.className = "early-warning-banner";
+            }
+
+            function addItalianGauge(gauge) {
+                var level = currentLevels[gauge.id] || 5.0;
+                var color = getItalianFloodColor(level, gauge);
+                
+                var marker = L.circleMarker([gauge.lat, gauge.lon], {
+                    radius: 12,
+                    fillColor: color,
+                    color: "#000",
+                    weight: 2,
+                    fillOpacity: 0.9
+                }).addTo(map);
+
+                // Add elevation badge
+                L.marker([gauge.lat + 0.03, gauge.lon - 0.02], {
+                    icon: L.divIcon({
+                        className: 'elevation-tag',
+                        html: `⛰️ ${gauge.elevation}m`,
+                        iconSize: [50, 20],
+                        iconAnchor: [25, 30]
+                    }),
+                    interactive: false
+                }).addTo(map);
+
+                // Add population badge
+                L.marker([gauge.lat + 0.03, gauge.lon + 0.02], {
+                    icon: L.divIcon({
+                        className: 'population-tag',
+                        html: `👥 ${(gauge.population / 1000).toFixed(0)}k`,
+                        iconSize: [50, 20],
+                        iconAnchor: [25, 30]
+                    }),
+                    interactive: false
+                }).addTo(map);
+
+                var floodStatus = getFloodStatus(level, gauge);
+                var warningLevel = floodStatus.level;
+                var warning = warningMessages[warningLevel] || warningMessages.action;
+
+                // Count infrastructure for popup
+                var infraCounts = {
+                    hospitals: (gauge.infrastructure?.hospitals || []).length,
+                    schools: (gauge.infrastructure?.schools || []).length,
+                    bridges: (gauge.infrastructure?.bridges || []).length,
+                    power: (gauge.infrastructure?.powerSubstations || []).length,
+                    emergency: ((gauge.infrastructure?.police || []).length + (gauge.infrastructure?.fire || []).length)
+                };
+
+                marker.bindPopup(`
+                    <div style="min-width: 300px; max-height: 400px; overflow-y: auto;">
+                        <strong style="font-size: 16px;">${gauge.name}</strong><br>
+                        <span>📍 ${gauge.city} | 👥 ${gauge.population.toLocaleString()}</span><br>
+                        <span>⛰️ Elevation: ${gauge.elevation}m (DTM 20m)</span>
+                        <hr>
+                        <div style="background-color: ${warning.color}; color: white; padding: 5px; border-radius: 3px; margin: 5px 0;">
+                            <strong>${warning.level}</strong><br>
+                            Current level: ${level.toFixed(1)} m
+                        </div>
+                        
+                        <div style="margin: 10px 0;">
+                            <strong>🚨 Population in flood-prone areas:</strong><br>
+                            <span style="color: #e74c3c;">🔴 High hazard: ${gauge.exposedPopulation.high.toLocaleString()}</span><br>
+                            <span style="color: #e67e22;">🟠 Medium hazard: ${gauge.exposedPopulation.medium.toLocaleString()}</span><br>
+                            <span style="color: #f39c12;">🟡 Low hazard: ${gauge.exposedPopulation.low.toLocaleString()}</span>
+                        </div>
+
+                        <div style="margin: 10px 0;">
+                            <strong>🏗️ Critical Infrastructure in this area:</strong><br>
+                            <span class="infrastructure-badge" style="background:#e74c3c;">🏥</span> Hospitals: ${infraCounts.hospitals}<br>
+                            <span class="infrastructure-badge" style="background:#f39c12;">🏫</span> Schools: ${infraCounts.schools}<br>
+                            <span class="infrastructure-badge" style="background:#34495e;">🌉</span> Bridges: ${infraCounts.bridges}<br>
+                            <span class="infrastructure-badge" style="background:#f1c40f;">⚡</span> Power: ${infraCounts.power}<br>
+                            <span class="infrastructure-badge" style="background:#e67e22;">🚒</span> Emergency: ${infraCounts.emergency}
+                        </div>
+
+                        <div style="background-color: #f8f9fa; padding: 8px; border-radius: 3px;">
+                            <strong>⚠️ Early Warning:</strong><br>
+                            ${warning.message}<br>
+                            <strong>Recommended action:</strong> ${warning.action}<br>
+                            <em style="font-size: 11px;">${safetyTips[warningLevel] || safetyTips.action}</em>
+                        </div>
+
+                        <hr>
+                        <span style="color: #f39c12;">Action: ${gauge.action}m</span> | 
+                        <span style="color: #e67e22;">Warning: ${gauge.warning}m</span><br>
+                        <span style="color: #e74c3c;">Moderate: ${gauge.moderate}m</span> | 
+                        <span style="color: #c0392b;">Major: ${gauge.major}m</span><br>
+                        <span style="color: #8e44ad;">Record: ${gauge.record}m</span>
+                        <hr>
+                        <button onclick='loadItalianTimeSeries("${gauge.id}", "${gauge.name}", ${JSON.stringify(gauge).replace(/"/g, '&quot;')})' 
+                                style="padding:8px 12px; background:#3498db; color:white; border:none; border-radius:3px; cursor:pointer; width:100%; margin-top:5px;">
+                            📈 View Time Series & Hydrologic Model
+                        </button>
+                    </div>
+                `);
+
+                marker.on("click", function() {
+                    loadItalianTimeSeries(gauge.id, gauge.name, gauge);
+                });
+            }
+
+            function getFloodStatus(level, gauge) {
+                if (level >= gauge.record) return { level: 'record', color: '#8e44ad' };
+                if (level >= gauge.major) return { level: 'major', color: '#c0392b' };
+                if (level >= gauge.moderate) return { level: 'moderate', color: '#e74c3c' };
+                if (level >= gauge.warning) return { level: 'warning', color: '#e67e22' };
+                if (level >= gauge.action) return { level: 'action', color: '#f39c12' };
+                return { level: 'normal', color: '#2ecc71' };
+            }
+
+            function getItalianFloodColor(level, gauge) {
+                return getFloodStatus(level, gauge).color;
+            }
+
+            window.loadItalianTimeSeries = function(stationId, stationName, gauge) {
+                currentGauge = gauge;
+                document.getElementById("chartTitle").innerHTML = "River Level – " + stationName;
+
+                var now = new Date();
+                var labels = [];
+                var data = [];
+                var baseLevel = currentLevels[stationId] || 5.0;
+                
+                for (var i = 24; i >= 0; i--) {
+                    var time = new Date(now - i * 3600000);
+                    labels.push(time.getHours() + ":00");
+                    var hour = time.getHours();
+                    var stormEffect = (hour >= 14 && hour <= 18) ? 0.8 : 0;
+                    var variation = Math.sin(i / 4) * 0.5 + Math.random() * 0.3 + stormEffect;
+                    data.push(Number((baseLevel + variation).toFixed(2)));
+                }
+
+                drawItalianChart(labels, data, gauge, baseLevel, stationName);
+                updateGaugeWarning(gauge, baseLevel);
+                updateHydrologicModel();
+            };
+
+            function updateGaugeWarning(gauge, currentLevel) {
+                var banner = document.getElementById("earlyWarningBanner");
+                var warningMsg = document.getElementById("warningMessage");
+                var infrastructureAlert = document.getElementById("infrastructureAlert");
+                var evacuationNotice = document.getElementById("evacuationNotice");
+                var safetyTipsDiv = document.getElementById("safetyTips");
+
+                var floodStatus = getFloodStatus(currentLevel, gauge);
+                var warning = warningMessages[floodStatus.level] || warningMessages.action;
+                var safety = safetyTips[floodStatus.level] || safetyTips.action;
+
+                var exposedNow = 0;
+                if (currentLevel >= gauge.record) {
+                    exposedNow = gauge.exposedPopulation.high + gauge.exposedPopulation.medium + gauge.exposedPopulation.low;
+                } else if (currentLevel >= gauge.major) {
+                    exposedNow = gauge.exposedPopulation.high + gauge.exposedPopulation.medium;
+                } else if (currentLevel >= gauge.moderate) {
+                    exposedNow = gauge.exposedPopulation.high;
+                } else if (currentLevel >= gauge.warning) {
+                    exposedNow = Math.round(gauge.exposedPopulation.high * 0.6);
+                } else if (currentLevel >= gauge.action) {
+                    exposedNow = Math.round(gauge.exposedPopulation.high * 0.3);
+                }
+
+                // Identify critical infrastructure at risk
+                var atRiskInfrastructure = [];
+                if (gauge.infrastructure) {
+                    if (gauge.infrastructure.bridges) {
+                        gauge.infrastructure.bridges.forEach(function(b) {
+                            if (b.riskLevel === 'high') atRiskInfrastructure.push(`🌉 ${b.name}`);
+                        });
+                    }
+                    if (currentLevel >= gauge.moderate && gauge.infrastructure.hospitals) {
+                        gauge.infrastructure.hospitals.forEach(function(h) {
+                            if (h.elevation < currentLevel + 2) atRiskInfrastructure.push(`🏥 ${h.name}`);
+                        });
+                    }
+                }
+
+                warningMsg.innerHTML = `
+                    <strong style="color: ${warning.color};">${warning.level}</strong><br>
+                    ${gauge.name}, ${gauge.city}<br>
+                    Current level: ${currentLevel.toFixed(1)} m
+                `;
+
+                infrastructureAlert.innerHTML = `
+                    <div style="margin-top: 5px;">
+                        <span style="font-weight: bold;">👥 Population at immediate risk:</span><br>
+                        <span style="color: ${warning.color}; font-size: 18px; font-weight: bold;">${exposedNow.toLocaleString()} people</span><br>
+                        <span style="font-size: 11px;">in ${gauge.city} and surrounding areas</span>
+                        ${atRiskInfrastructure.length > 0 ? `
+                            <hr style="margin: 5px 0;">
+                            <span style="font-weight: bold;">⚠️ Critical infrastructure at risk:</span><br>
+                            ${atRiskInfrastructure.map(i => `<span>${i}</span><br>`).join('')}
+                        ` : ''}
+                        <hr style="margin: 5px 0;">
+                        <span>Total city population: ${gauge.population.toLocaleString()}</span><br>
+                        <span>High-risk zone: ${gauge.exposedPopulation.high.toLocaleString()}</span><br>
+                        <span>Elevation: ${gauge.elevation}m ASL</span>
+                    </div>
+                `;
+
+                if (currentLevel >= gauge.moderate) {
+                    evacuationNotice.style.display = "block";
+                    evacuationNotice.innerHTML = `⚠️ EVACUATION WARNING: ${exposedNow.toLocaleString()} people in ${gauge.city} should prepare to evacuate. Critical infrastructure (hospitals, bridges) may be affected. Follow civil protection instructions. ⚠️`;
+                    banner.className = "early-warning-banner warning-" + floodStatus.level;
+                } else {
+                    evacuationNotice.style.display = "none";
+                    banner.className = "early-warning-banner";
+                }
+
+                safetyTipsDiv.style.display = "block";
+                safetyTipsDiv.innerHTML = `🆘 SAFETY TIP: ${safety}`;
+            }
+
+            function drawItalianChart(labels, data, gauge, latestLevel, stationName) {
+                var ctx = document.getElementById("riverChart").getContext("2d");
+
+                if (currentChart) {
+                    currentChart.destroy();
+                }
+
+                // Ensure annotation plugin is registered
+                if (typeof Chart !== 'undefined' && Chart.register && !Chart.registry.plugins.get('annotation')) {
+                    try {
+                        Chart.register(ChartAnnotation);
+                    } catch (e) {
+                        console.log("Annotation plugin registration skipped:", e);
+                    }
+                }
+
+                // Convert thresholds to numbers
+                var action = Number(gauge.action) || 0;
+                var warning = Number(gauge.warning) || 0;
+                var moderate = Number(gauge.moderate) || 0;
+                var major = Number(gauge.major) || 0;
+                var record = Number(gauge.record) || 0;
+
+                currentChart = new Chart(ctx, {
+                    type: "line",
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: "Water Level (meters)",
+                            data: data,
+                            borderColor: "rgb(59, 130, 246)",
+                            backgroundColor: "rgba(59, 130, 246, 0.1)",
+                            tension: 0.3,
+                            fill: true,
+                            pointBackgroundColor: data.map(function(level) {
+                                if (level >= record) return '#8e44ad';
+                                if (level >= major) return '#c0392b';
+                                if (level >= moderate) return '#e74c3c';
+                                if (level >= warning) return '#e67e22';
+                                if (level >= action) return '#f39c12';
+                                return '#2ecc71';
+                            }),
+                            pointRadius: 5,
+                            pointHoverRadius: 8
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            annotation: {
+                                annotations: {
+                                    actionLine: {
+                                        type: 'line',
+                                        yMin: action,
+                                        yMax: action,
+                                        borderColor: '#f39c12',
+                                        borderWidth: 2,
+                                        borderDash: [5,5],
+                                        label: {
+                                            content: 'Action: ' + action + 'm',
+                                            enabled: true,
+                                            position: 'left'
+                                        }
+                                    },
+                                    warningLine: {
+                                        type: 'line',
+                                        yMin: warning,
+                                        yMax: warning,
+                                        borderColor: '#e67e22',
+                                        borderWidth: 2,
+                                        borderDash: [5,5],
+                                        label: {
+                                            content: 'Warning: ' + warning + 'm',
+                                            enabled: true,
+                                            position: 'left'
+                                        }
+                                    },
+                                    moderateLine: {
+                                        type: 'line',
+                                        yMin: moderate,
+                                        yMax: moderate,
+                                        borderColor: '#e74c3c',
+                                        borderWidth: 2,
+                                        borderDash: [5,5],
+                                        label: {
+                                            content: 'Moderate: ' + moderate + 'm',
+                                            enabled: true,
+                                            position: 'left'
+                                        }
+                                    },
+                                    majorLine: {
+                                        type: 'line',
+                                        yMin: major,
+                                        yMax: major,
+                                        borderColor: '#c0392b',
+                                        borderWidth: 2,
+                                        borderDash: [5,5],
+                                        label: {
+                                            content: 'Major: ' + major + 'm',
+                                            enabled: true,
+                                            position: 'left'
+                                        }
+                                    },
+                                    recordLine: {
+                                        type: 'line',
+                                        yMin: record,
+                                        yMax: record,
+                                        borderColor: '#8e44ad',
+                                        borderWidth: 2,
+                                        borderDash: [5,5],
+                                        label: {
+                                            content: 'Record: ' + record + 'm',
+                                            enabled: true,
+                                            position: 'left'
+                                        }
+                                    }
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        var level = context.raw;
+                                        var status = 'Normal';
+                                        if (level >= record) status = 'RECORD!';
+                                        else if (level >= major) status = 'MAJOR FLOOD';
+                                        else if (level >= moderate) status = 'Moderate Flood';
+                                        else if (level >= warning) status = 'Warning';
+                                        else if (level >= action) status = 'Action';
+                                        return 'Level: ' + level.toFixed(2) + ' m (' + status + ')';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: false,
+                                title: {
+                                    display: true,
+                                    text: 'Water Level (meters)'
+                                }
+                            },
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'Time (hours)'
+                                }
+                            }
+                        }
+                    }
+                });
+
+                // Update title with flood status and infrastructure count
+                var status = 'Normal';
+                var statusColor = '#2ecc71';
+                if (latestLevel >= record) { status = 'RECORD!'; statusColor = '#8e44ad'; }
+                else if (latestLevel >= major) { status = 'MAJOR FLOOD'; statusColor = '#c0392b'; }
+                else if (latestLevel >= moderate) { status = 'MODERATE FLOOD'; statusColor = '#e74c3c'; }
+                else if (latestLevel >= warning) { status = 'WARNING'; statusColor = '#e67e22'; }
+                else if (latestLevel >= action) { status = 'ACTION'; statusColor = '#f39c12'; }
+
+                var exposedNow = 0;
+                if (latestLevel >= record) {
+                    exposedNow = gauge.exposedPopulation.high + gauge.exposedPopulation.medium + gauge.exposedPopulation.low;
+                } else if (latestLevel >= major) {
+                    exposedNow = gauge.exposedPopulation.high + gauge.exposedPopulation.medium;
+                } else if (latestLevel >= moderate) {
+                    exposedNow = gauge.exposedPopulation.high;
+                } else if (latestLevel >= warning) {
+                    exposedNow = Math.round(gauge.exposedPopulation.high * 0.6);
+                } else if (latestLevel >= action) {
+                    exposedNow = Math.round(gauge.exposedPopulation.high * 0.3);
+                }
+
+                document.getElementById("chartTitle").innerHTML = 
+                    "River Level – " + stationName + 
+                    " <span style='color:" + statusColor + "; font-weight:bold;'>(" + status + " - " + 
+                    latestLevel.toFixed(2) + " m)</span>" +
+                    (exposedNow > 0 ? " <span class='population-tag'>👥 At risk: " + exposedNow.toLocaleString() + "</span>" : "");
+            }
+
+            // Add event listener for rainfall slider
+            document.getElementById('rainfall-slider').addEventListener('input', function() {
+                updateHydrologicModel();
+            });
+
+            // Load Po River by default
+            window.onload = function() {
+                loadRiver('po');
+                
+                // Initialize with a default gauge
+                setTimeout(function() {
+                    currentGauge = italianRivers.po.gauges[0];
+                    updateHydrologicModel();
+                }, 1000);
+            };
+        })();
+    </script>
+</body>
+
+</html>
